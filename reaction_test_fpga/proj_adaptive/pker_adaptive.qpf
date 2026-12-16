@@ -1,0 +1,4 @@
+QUARTUS_VERSION = "20.1"
+DATE = "16:33:00  November 27, 2026"
+
+PROJECT_REVISION = "pker_adaptive"
