@@ -57,6 +57,7 @@ module dual_attn_ctrl (
     reg [15:0] timer_ms;
     reg        timer_en;
     reg [15:0] clk_div;
+    reg        ms_tick_r;
     wire       ms_tick;
 
     // Data collection
@@ -72,16 +73,27 @@ module dual_attn_ctrl (
     reg       lfsr_adv;
 
     //=========================================================================
-    // 1ms tick
+    // 1 ms tick
+    //   Registered pulse (see reaction_timer.v): a combinational
+    //   `clk_div == 49_999` term is cleared by the very edge that raises it,
+    //   which made the FSM measurement states stall.
     //=========================================================================
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) clk_div <= 16'd0;
-        else if (timer_en) begin
-            if (clk_div == 49_999) clk_div <= 16'd0;
-            else clk_div <= clk_div + 16'd1;
-        end else clk_div <= 16'd0;
+        if (!rst_n) begin
+            clk_div   <= 16'd0;
+            ms_tick_r <= 1'b0;
+        end else if (!timer_en) begin
+            clk_div   <= 16'd0;
+            ms_tick_r <= 1'b0;
+        end else if (clk_div == 16'd49_999) begin
+            clk_div   <= 16'd0;
+            ms_tick_r <= 1'b1;
+        end else begin
+            clk_div   <= clk_div + 16'd1;
+            ms_tick_r <= 1'b0;
+        end
     end
-    assign ms_tick = timer_en && (clk_div == 49_999);
+    assign ms_tick = ms_tick_r;
 
     //=========================================================================
     // LFSR

@@ -21,6 +21,12 @@ set_global_assignment -name VERILOG_FILE reaction_test_fpga/rtl/stroop_ctrl.v
 set_global_assignment -name VERILOG_FILE reaction_test_fpga/rtl/buzzer_pwm.v
 set_global_assignment -name VERILOG_FILE reaction_test_fpga/rtl/dual_attn_ctrl.v
 set_global_assignment -name VERILOG_FILE reaction_test_fpga/rtl/adaptive_ctrl.v
+set_global_assignment -name VERILOG_FILE reaction_test_fpga/rtl/vga_timing.v
+set_global_assignment -name VERILOG_FILE reaction_test_fpga/rtl/cjk_glyph.v
+set_global_assignment -name VERILOG_FILE reaction_test_fpga/rtl/vga_stroop.v
+set_global_assignment -name VERILOG_FILE reaction_test_fpga/rtl/dual_attn_top.v
+set_global_assignment -name VERILOG_FILE reaction_test_fpga/rtl/adaptive_demo_top.v
+set_global_assignment -name VERILOG_FILE reaction_test_fpga/rtl/task_select_top.v
 
 set_location_assignment PIN_Y2 -to CLOCK_50
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CLOCK_50

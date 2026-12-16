@@ -1,45 +1,58 @@
 #=============================================================================
 # Script      : sim_all.do
-# Project     : Reaction Test Suite — All 4 Modules
-# Simulator   : ModelSim / QuestaSim
-# Usage:      vsim -do sim_all.do
+# Project     : Reaction / attention test suite - all four modules
+# Simulator   : ModelSim / QuestaSim (tested with ModelSim SE-64 10.6e)
+#
+# Usage (from this sim/ directory, in a fresh work dir):
+#     vsim -do sim_all.do
+#
+# IMPORTANT - batch-mode time units
+#   Every testbench uses `timescale 1ns/1ps`, but ModelSim's `run` argument is
+#   interpreted in the TOP-LEVEL precision unit.  Always drive time-controlled
+#   runs with an explicit unit ("run 3000ms", not "run 3gm" or bare numbers),
+#   and never let a testbench loop without a bound: a runaway $display is what
+#   filled a disk during development.
 #=============================================================================
 
-# Create library
 if {[file exists work]} { vdel -lib work -all }
 vlib work
 
-# ---- Compile shared modules ----
-vlog +acc -sv -work work \
+# ---- shared infrastructure -------------------------------------------------
+vlog +acc -work work \
     ../rtl/button_debounce.v \
     ../rtl/seg7_driver.v \
-    ../rtl/lcd_driver.v \
-    ../rtl/lcd_msg_gen.v \
     ../rtl/bin_to_bcd.v
 
-# ---- Module 1: Visual Reaction Speed Test ----
-vlog +acc -sv -work work \
+# ---- module 1: visual reaction speed --------------------------------------
+vlog +acc -work work \
     ../rtl/random_wait.v \
     ../rtl/reaction_timer.v \
     ../rtl/reaction_ctrl.v \
+    ../rtl/lcd_driver.v \
+    ../rtl/lcd_msg_gen.v \
     ../rtl/reaction_test_top.v
 
-# ---- Module 2: Stroop Colour-Word Test ----
-vlog +acc -sv -work work \
+# ---- module 2: Stroop colour-word interference ----------------------------
+vlog +acc -work work \
+    ../rtl/vga_timing.v \
+    ../rtl/cjk_glyph.v \
+    ../rtl/vga_stroop.v \
     ../rtl/stroop_ctrl.v \
     ../rtl/stroop_top.v
 
-# ---- Module 3: Audio-Visual Dual Attention Test ----
-vlog +acc -sv -work work \
+# ---- module 3: audio-visual dual task -------------------------------------
+vlog +acc -work work \
     ../rtl/buzzer_pwm.v \
-    ../rtl/dual_attn_ctrl.v
+    ../rtl/dual_attn_ctrl.v \
+    ../rtl/dual_attn_top.v
 
-# ---- Module 4: Adaptive Difficulty ----
-vlog +acc -sv -work work \
-    ../rtl/adaptive_ctrl.v
+# ---- module 4: adaptive difficulty ---------------------------------------
+vlog +acc -work work \
+    ../rtl/adaptive_ctrl.v \
+    ../rtl/adaptive_demo_top.v
 
-# ---- Testbenches ----
-vlog +acc -sv -work work \
+# ---- testbenches ----------------------------------------------------------
+vlog +acc -work work \
     tb_reaction_test.v \
     tb_stroop_test.v \
     tb_dual_attn.v \
@@ -47,11 +60,11 @@ vlog +acc -sv -work work \
 
 echo ""
 echo "============================================================"
-echo "  All modules compiled.  Select a testbench to simulate:"
+echo "  All modules compiled.  Simulate one of them with:"
 echo ""
-echo "  Module 1 (Reaction):  vsim work.tb_reaction_test"
-echo "  Module 2 (Stroop):    vsim work.tb_stroop_test"
-echo "  Module 3 (Dual Attn): vsim work.tb_dual_attn"
-echo "  Module 4 (Adaptive):  vsim work.tb_adaptive"
+echo "  Module 1 (Reaction):  vsim -c work.tb_reaction_test -do \"run -all\""
+echo "  Module 2 (Stroop):    vsim -c work.tb_stroop_test   -do \"run -all\""
+echo "  Module 3 (Dual Attn): vsim -c work.tb_dual_attn     -do \"run -all\""
+echo "  Module 4 (Adaptive):  vsim -c work.tb_adaptive      -do \"run -all\""
 echo "============================================================"
 echo ""

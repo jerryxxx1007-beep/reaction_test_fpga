@@ -1,20 +1,35 @@
 //=============================================================================
 // Module  : stroop_top.v
-// Project : Module 2 ??Stroop Colour-Word Test
-// Target  : ALTERA Cyclone IV EP4CE10F17C8N / DE2-115
+// Project : Module 2 - Stroop colour-word cognitive-interference test
+// Target  : Terasic DE2-115 (Cyclone IV E EP4CE115F29C7), 50 MHz
+//
+// Board controls
+//   SW0        reset (slide up = reset, as in the original design)
+//   SW1        start  (rising edge starts a run from the idle page)
+//   KEY0..KEY3 answer 红 / 蓝 / 绿 / 黄  (the INK colour of the word)
+//
+// Board outputs
+//   VGA        idle page / stimulus word / result / report
+//   HEX0..HEX7 trial number, judgement and reaction time, report paging
+//   LEDR       red / blue / yellow ink indicator,  LEDG0 = green ink
 //=============================================================================
 
-module stroop_top (
+module stroop_top #(
+    parameter NUM_TRIALS   = 20,
+    parameter RESP_TIMEOUT = 8000,   // response window, ms
+    parameter RESULT_HOLD  = 1500    // freeze time after answering, ms
+) (
     input  wire        CLOCK_50,
-    input  wire        SW0,           // reset (active high for slide switch)
-    input  wire        KEY0,          // RED response
-    input  wire        KEY1,          // BLUE response
-    input  wire        KEY2,          // GREEN response
-    input  wire        KEY3,          // YELLOW response
-    output wire        LEDR0,         // RED indicator
-    output wire        LEDR1,         // BLUE indicator
-    output wire        LEDG0,         // GREEN indicator (green LED)
-    output wire        LEDR2,         // YELLOW indicator
+    input  wire        SW0,           // reset, active high
+    input  wire        SW1,           // start, rising edge
+    input  wire        KEY0,          // RED
+    input  wire        KEY1,          // BLUE
+    input  wire        KEY2,          // GREEN
+    input  wire        KEY3,          // YELLOW
+    output wire        LEDR0,         // RED ink
+    output wire        LEDR1,         // BLUE ink
+    output wire        LEDG0,         // GREEN ink
+    output wire        LEDR2,         // YELLOW ink
     output wire [6:0]  HEX0, HEX1, HEX2, HEX3, HEX4, HEX5, HEX6, HEX7,
     // ---- VGA (ADV7123) ----
     output wire [7:0]  VGA_R,
@@ -28,82 +43,126 @@ module stroop_top (
 );
 
     wire rst_n;
-    assign rst_n = ~SW0;   // SW0 up = reset
+    assign rst_n = ~SW0;                 // SW0 up = reset
 
-    // Debounced keys
-    wire k0_stable, k0_press;  wire k1_stable, k1_press;
-    wire k2_stable, k2_press;  wire k3_stable, k3_press;
+    //--------------------------------------------------------------------
+    // Debounced answer keys
+    //--------------------------------------------------------------------
+    wire k0_press, k1_press, k2_press, k3_press;
 
-    button_debounce u_db0 (.clk(CLOCK_50),.rst_n(rst_n),.button_raw(~KEY0),
-        .button_stable(k0_stable),.press_pulse(k0_press),.release_pulse());
-    button_debounce u_db1 (.clk(CLOCK_50),.rst_n(rst_n),.button_raw(~KEY1),
-        .button_stable(k1_stable),.press_pulse(k1_press),.release_pulse());
-    button_debounce u_db2 (.clk(CLOCK_50),.rst_n(rst_n),.button_raw(~KEY2),
-        .button_stable(k2_stable),.press_pulse(k2_press),.release_pulse());
-    button_debounce u_db3 (.clk(CLOCK_50),.rst_n(rst_n),.button_raw(~KEY3),
-        .button_stable(k3_stable),.press_pulse(k3_press),.release_pulse());
+    button_debounce u_db0 (.clk(CLOCK_50), .rst_n(rst_n), .button_raw(~KEY0),
+        .button_stable(), .press_pulse(k0_press), .release_pulse());
+    button_debounce u_db1 (.clk(CLOCK_50), .rst_n(rst_n), .button_raw(~KEY1),
+        .button_stable(), .press_pulse(k1_press), .release_pulse());
+    button_debounce u_db2 (.clk(CLOCK_50), .rst_n(rst_n), .button_raw(~KEY2),
+        .button_stable(), .press_pulse(k2_press), .release_pulse());
+    button_debounce u_db3 (.clk(CLOCK_50), .rst_n(rst_n), .button_raw(~KEY3),
+        .button_stable(), .press_pulse(k3_press), .release_pulse());
 
-    // Start signal: KEY0 held for first press
-    wire start_sig;
-    assign start_sig = k0_press;   // KEY0 starts AND serves as RED response
+    //--------------------------------------------------------------------
+    // Start: one-cycle pulse on the rising edge of SW1
+    //   KEY0 deliberately does NOT start the test any more: it is also the
+    //   RED answer, so using it as the start button swallowed the first red
+    //   answer of every run.
+    //--------------------------------------------------------------------
+    reg sw1_d;
+    always @(posedge CLOCK_50 or negedge rst_n) begin
+        if (!rst_n) sw1_d <= 1'b0;
+        else        sw1_d <= SW1;
+    end
+    wire start_pulse = SW1 & ~sw1_d;
 
-    // Controller signals
-    wire [31:0] seg7_data;
-    wire [7:0]  seg7_dp;
-    wire [7:0]  seg7_blank;
+    //--------------------------------------------------------------------
+    // Controller
+    //--------------------------------------------------------------------
+    wire [2:0]  page;
+    wire [1:0]  word_color, ink_color;
+    wire [7:0]  trial_no;
+    wire [1:0]  judge;
+    wire [3:0]  rt_h, rt_t, rt_o;
+    wire [3:0]  trial_t, trial_o;
+    wire [15:0] avg_cong, avg_incong, avg_all;
+    wire [16:0] interference;
+    wire [15:0] interference_ms;
+    wire [7:0]  n_cong, n_incong, n_correct, n_wrong;
+    wire signed [16:0] interference_signed;
+    wire [31:0] sum_cong, sum_incong, sum_all;
+    wire        test_complete;
+    // raw page/sum taps used by the testbench (no board side effect)
+    wire signed [16:0] interference_signed_dbg;
+    wire [31:0] sum_cong_dbg, sum_incong_dbg, sum_all_dbg;
     wire        led_red, led_blue, led_green, led_yellow;
+    wire [31:0] seg7_data;
+    wire [7:0]  seg7_blank, seg7_dp;
 
-    stroop_ctrl u_ctrl (
-        .clk          (CLOCK_50),
-        .rst_n        (rst_n),
-        .key_red      (k0_press),
-        .key_blue     (k1_press),
-        .key_green    (k2_press),
-        .key_yellow   (k3_press),
-        .key_start    (start_sig),
-        .led_red      (led_red),
-        .led_blue     (led_blue),
-        .led_green    (led_green),
-        .led_yellow   (led_yellow),
-        .seg7_data    (seg7_data),
-        .seg7_blank   (seg7_blank),
-        .seg7_dp      (seg7_dp),
-        .lcd_line1    (),
-        .lcd_line2    (),
-        .lcd_update   (),
-        .reaction_time(),
-        .trial_done   (),
-        .test_complete(test_complete),
-        .word_color_o (word_color),
-        .ink_color_o  (ink_color),
-        .avg_bcd_o    (avg_bcd),
-        .cnt_bcd_o    (cnt_bcd),
-        .no_correct_o (no_correct),
-        .wrong_bcd_o  (wrong_bcd)
+    stroop_ctrl #(
+        .NUM_TRIALS   (NUM_TRIALS),
+        .RESP_TIMEOUT (RESP_TIMEOUT),
+        .RESULT_HOLD  (RESULT_HOLD)
+    ) u_ctrl (
+        .clk              (CLOCK_50),
+        .rst_n            (rst_n),
+        .key_red          (k0_press),
+        .key_blue         (k1_press),
+        .key_green        (k2_press),
+        .key_yellow       (k3_press),
+        .key_start        (start_pulse),
+        .key_abort        (1'b0),
+        .led_red          (led_red),
+        .led_blue         (led_blue),
+        .led_green        (led_green),
+        .led_yellow       (led_yellow),
+        .seg7_data        (seg7_data),
+        .seg7_blank       (seg7_blank),
+        .seg7_dp          (seg7_dp),
+        .page_o           (page),
+        .word_color_o     (word_color),
+        .ink_color_o      (ink_color),
+        .trial_no_o       (trial_no),
+        .judge_o          (judge),
+        .rt_hundreds_o    (rt_h),
+        .rt_tens_o        (rt_t),
+        .rt_ones_o        (rt_o),
+        .trial_tens_o     (trial_t),
+        .trial_ones_o     (trial_o),
+        .avg_cong_o       (avg_cong),
+        .avg_incong_o     (avg_incong),
+        .avg_all_o        (avg_all),
+        .interference_o   (interference),
+        .interference_ms  (interference_ms),
+        .n_cong_o         (n_cong),
+        .n_incong_o       (n_incong),
+        .n_correct_o      (n_correct),
+        .n_wrong_o        (n_wrong),
+        .interference_signed_o (interference_signed),
+        .sum_cong_o       (sum_cong),
+        .sum_incong_o     (sum_incong),
+        .sum_all_o        (sum_all),
+        .test_complete    (test_complete)
     );
 
     //--------------------------------------------------------------------
-    // VGA: stimulus page (word in ink colour) + report page (??? xxx ms)
+    // VGA
     //--------------------------------------------------------------------
-    wire [1:0]  word_color;
-    wire [1:0]  ink_color;
-    wire        test_complete;
-    wire [11:0] avg_bcd;
-    wire        no_correct;
-    wire [7:0]  cnt_bcd;
-    wire [7:0]  wrong_bcd;
+    // The word is frozen on screen on the result page, and kept visible on the
+    // stimulus page only after answering, otherwise the line markers show.
+    wire reveal_word = (page == 3'd2);
+    wire [15:0] rt_ms = {8'd0, rt_h} * 16'd100 + {8'd0, rt_t} * 16'd10 + {8'd0, rt_o};
 
     vga_stroop u_vga (
         .clk50       (CLOCK_50),
         .rst_n       (rst_n),
+        .page        (page),
         .word_color  (word_color),
         .ink_color   (ink_color),
-        .show        (led_red | led_blue | led_green | led_yellow),
-        .report      (test_complete),
-        .avg_bcd     (avg_bcd),
-        .cnt_bcd     (cnt_bcd),
-        .no_correct  (no_correct),
-        .wrong_bcd   (wrong_bcd),
+        .reveal_word (reveal_word),
+        .judge       (judge),
+        .trial_no    (trial_no),
+        .rt_ms       (rt_ms),
+        .avg_cong    (avg_cong),
+        .avg_incong  (avg_incong),
+        .avg_all     (avg_all),
+        .interference(interference_ms),
         .vga_r       (VGA_R),
         .vga_g       (VGA_G),
         .vga_b       (VGA_B),
@@ -114,17 +173,24 @@ module stroop_top (
         .vga_sync_n  (VGA_SYNC_N)
     );
 
-    // LED outputs
+    //--------------------------------------------------------------------
+    // LEDs: ink colour indicator
+    //--------------------------------------------------------------------
     assign LEDR0 = led_red;
     assign LEDR1 = led_blue;
     assign LEDG0 = led_green;
     assign LEDR2 = led_yellow;
 
-    // 7-seg
+    //--------------------------------------------------------------------
+    // 7-segment
+    //--------------------------------------------------------------------
     seg7_driver u_seg7 (
-        .display_data(seg7_data), .blank_mask(seg7_blank), .dp_mask(seg7_dp),
-        .hex0(HEX0),.hex1(HEX1),.hex2(HEX2),.hex3(HEX3),
-        .hex4(HEX4),.hex5(HEX5),.hex6(HEX6),.hex7(HEX7),.dp_out()
+        .display_data (seg7_data),
+        .blank_mask   (seg7_blank),
+        .dp_mask      (seg7_dp),
+        .hex0 (HEX0), .hex1 (HEX1), .hex2 (HEX2), .hex3 (HEX3),
+        .hex4 (HEX4), .hex5 (HEX5), .hex6 (HEX6), .hex7 (HEX7),
+        .dp_out ()
     );
 
 endmodule

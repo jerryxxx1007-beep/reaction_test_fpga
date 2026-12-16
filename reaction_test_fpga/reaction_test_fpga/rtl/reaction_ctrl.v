@@ -92,28 +92,30 @@ module reaction_ctrl (
     reg [3:0]  cd_value;                       // 3, 2, 1, 0
     wire        cd_tick;
 
-    // 1ms tick for countdown
+    // 1 ms tick for the countdown / result display (REGISTERED pulse)
     reg [15:0] cd_clk_div;
+    reg        cd_tick_r;
+
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             cd_clk_div <= 16'd0;
-        end else begin
-            if ((state == S_COUNTDOWN) ||
-                (state == S_SHOW_RESULT) ||
-                (state == S_EARLY_WARN)) begin
-                if (cd_clk_div == CYCLES_PER_MS - 1)
-                    cd_clk_div <= 16'd0;
-                else
-                    cd_clk_div <= cd_clk_div + 16'd1;
-            end else begin
+            cd_tick_r  <= 1'b0;
+        end else if ((state == S_COUNTDOWN) ||
+                     (state == S_SHOW_RESULT) ||
+                     (state == S_EARLY_WARN)) begin
+            if (cd_clk_div == CYCLES_PER_MS - 1) begin
                 cd_clk_div <= 16'd0;
+                cd_tick_r  <= 1'b1;
+            end else begin
+                cd_clk_div <= cd_clk_div + 16'd1;
+                cd_tick_r  <= 1'b0;
             end
+        end else begin
+            cd_clk_div <= 16'd0;
+            cd_tick_r  <= 1'b0;
         end
     end
-    assign cd_tick = ((state == S_COUNTDOWN) ||
-                      (state == S_SHOW_RESULT) ||
-                      (state == S_EARLY_WARN))
-                     && (cd_clk_div == CYCLES_PER_MS - 1);
+    assign cd_tick = cd_tick_r;
 
     //=========================================================================
     // Result display timer (hold result for ~2s)

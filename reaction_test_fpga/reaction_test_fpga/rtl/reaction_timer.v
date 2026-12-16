@@ -32,6 +32,7 @@ module reaction_timer (
     // Internal signals
     //=========================================================================
     reg  [15:0] clk_div;
+    reg         ms_tick_r;
     wire        ms_tick;
     reg  [15:0] ms_counter;
     reg         timer_running;
@@ -41,24 +42,30 @@ module reaction_timer (
     wire        button_press_edge;
 
     //=========================================================================
-    // 1ms tick generator
+    // 1 ms tick generator
+    //   ms_tick is REGISTERED: it is high for the full clock cycle that
+    //   follows the divider reaching its last value.  A combinational
+    //   `clk_div == CYCLES_PER_MS-1` pulse is cleared by the same edge that
+    //   raises it, so consumers easily miss it (this is exactly what made the
+    //   Stroop freeze phase stall in simulation).
     //=========================================================================
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             clk_div <= 16'd0;
+            ms_tick_r <= 1'b0;
+        end else if (!timer_running) begin
+            clk_div   <= 16'd0;
+            ms_tick_r <= 1'b0;
+        end else if (clk_div == CYCLES_PER_MS - 1) begin
+            clk_div   <= 16'd0;
+            ms_tick_r <= 1'b1;
         end else begin
-            if (timer_running) begin
-                if (clk_div == CYCLES_PER_MS - 1)
-                    clk_div <= 16'd0;
-                else
-                    clk_div <= clk_div + 16'd1;
-            end else begin
-                clk_div <= 16'd0;
-            end
+            clk_div   <= clk_div + 16'd1;
+            ms_tick_r <= 1'b0;
         end
     end
 
-    assign ms_tick = timer_running && (clk_div == CYCLES_PER_MS - 1);
+    assign ms_tick = ms_tick_r;
 
     //=========================================================================
     // Button edge detection (for precise timing)
