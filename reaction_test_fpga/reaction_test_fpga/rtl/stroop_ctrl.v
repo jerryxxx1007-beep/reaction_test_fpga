@@ -1,43 +1,13 @@
-//=============================================================================
-// Module  : stroop_ctrl.v
-// Project : Module 2 - Stroop Colour-Word Cognitive Interference Test
-// Target  : Terasic DE2-115 (Cyclone IV E EP4CE115F29C7)
-// Function: Main controller for the Stroop test.
-//
-//   A colour WORD (红/蓝/绿/黄) is drawn in an INK colour (red/blue/green/
-//   yellow).  The user must press the key matching the INK colour and ignore
-//   the word.
-//
-//   While the response window is open the display shows big LINE MARKERS (one
-//   horizontal bar per character cell) in the ink colour so the task can be
-//   answered immediately.  After the user answers (or the 8 s window expires)
-//   the word is FROZEN on screen for 1.5 s together with the judgement
-//   (对 / 错) and the reaction time, so the stimulus - yellow included - is
-//   always visible for at least 1.5 s.
-//
-//   Reported metrics, exactly as specified:
-//
-//       congruent   = every trial whose word equals its ink colour
-//       incongruent = every other trial
-//       x_cong      = mean RT over the congruent   set
-//       x_incong    = mean RT over the incongruent set
-//       认知干扰效应 = x_incong - x_cong              (signed, 16 bit)
-//       x_all       = mean RT over every answered trial
-//
-//   Every trial that gets an answer (right or wrong) or times out contributes
-//   to exactly one of the two sets, so the denominators are cnt_cong and
-//   cnt_incong and both means are well defined after the first trial of each
-//   kind.  Trials alternate congruent / incongruent so even a short run fills
-//   both sets.
-//=============================================================================
-
+// 20 trials. Each pair contains both conditions in random order.
+// Means include errors and timeouts (8000 ms). Display signed incongruent - congruent.
 module stroop_ctrl #(
     parameter NUM_TRIALS   = 20,
     parameter RESP_TIMEOUT = 8000,   // response window (ms)
     parameter RESULT_HOLD  = 1500    // freeze time after answering (ms)
 ) (
     input  wire        clk,                // 50 MHz
-    input  wire        rst_n,
+    input  wire        rst_n, frame_tick,
+    output wire [15:0] elapsed,
     // ---- user inputs (debounced press pulses) ----
     input  wire        key_red,            // KEY0: RED
     input  wire        key_blue,           // KEY1: BLUE
@@ -60,6 +30,7 @@ module stroop_ctrl #(
     output wire [1:0]  ink_color_o,
     output wire [7:0]  trial_no_o,         // 1..NUM_TRIALS
     output wire [1:0]  judge_o,            // 1 right, 2 wrong, 3 timeout
+    output wire [15:0] rt_ms_o,
     output wire [3:0]  rt_hundreds_o,      // reaction time, 3 BCD digits
     output wire [3:0]  rt_tens_o,
     output wire [3:0]  rt_ones_o,
@@ -69,7 +40,7 @@ module stroop_ctrl #(
     output wire [15:0] avg_cong_o,         // x_cong   (ms)
     output wire [15:0] avg_incong_o,       // x_incong (ms)
     output wire [15:0] avg_all_o,          // x_all    (ms)
-    output wire [16:0] interference_o,     // 认知干扰效应, sign+magnitude
+    output wire [16:0] interference_o,     // 认知干扰效应, two's complement
     output reg  [15:0] interference_ms,    // magnitude (for the 7-segment)
     output wire [7:0]  n_cong_o,
     output wire [7:0]  n_incong_o,
@@ -106,6 +77,7 @@ module stroop_ctrl #(
     localparam S_NEXT        = 3'd4;
     localparam S_REPORT      = 3'd5;
 
+    localparam S_ARM = 3'd6;
     reg [2:0] state, next_state;
 
     //=========================================================================
@@ -113,9 +85,15 @@ module stroop_ctrl #(
     //=========================================================================
     reg [7:0]  trial_idx;
     reg [1:0]  word_color, ink_color;
-    reg        is_congruent;
-    reg        trial_parity;      // selects congruent (1) / incongruent (0)
+    reg pair_first;
+
+
     reg [1:0]  key_latch;
+    reg answered;
+    always @(posedge clk or negedge rst_n)
+        if (!rst_n) answered <= 1'b0;
+        else answered <= (state == S_STIMULUS) &&
+                         (key_red || key_blue || key_green || key_yellow);
     reg [1:0]  judge_r;
     reg [15:0] rt_ms;
 
@@ -141,7 +119,7 @@ module stroop_ctrl #(
     // 1 ms time base
     //   cyc_cnt counts 0..49999 and wraps every millisecond.  ms_tick is a
     //   one-cycle pulse on the cycle in which it is about to wrap.  This base
-    //   always runs, so every timed phase is measured on the SAME timebase and
+    //   resets in S_ARM then runs, so every timed phase is measured on the SAME timebase and
     //   there is no coupling between the divider and the FSM state.
     //=========================================================================
     localparam [15:0] CYCLES_PER_MS = 16'd49_999;   // wraps at 49999
@@ -151,7 +129,7 @@ module stroop_ctrl #(
     reg        ms_tick_r;      // registered 1 ms enable
     reg [15:0] ms_counter;     // response window / reaction time
     reg [15:0] hold_ms;        // freeze phase after the answer
-    reg [15:0] rep_ms;         // report page alternation
+    assign elapsed = ms_counter;
 
     // 1 ms enable: a REGISTERED pulse, stable for the whole cycle it is
     // high in, so every consumer in the FSM below can rely on it.  (The
@@ -161,7 +139,7 @@ module stroop_ctrl #(
         if (!rst_n) begin
             cyc_cnt    <= 16'd0;
             ms_tick_r  <= 1'b0;
-        end else if (cyc_cnt == CYCLES_PER_MS) begin
+        end else if (state==S_ARM) begin cyc_cnt<=0; ms_tick_r<=0; end else if (cyc_cnt == CYCLES_PER_MS) begin
             cyc_cnt   <= 16'd0;
             ms_tick_r <= 1'b1;
         end else begin
@@ -175,71 +153,47 @@ module stroop_ctrl #(
 
     //=========================================================================
     // LFSR stimulus generator
-    //   kind alternates, word is random, ink is the word (congruent) or a
-    //   different colour (incongruent)
-    //=========================================================================
-    reg [7:0] lfsr;
-    reg       lfsr_advance;
-
-    wire [1:0] lfsr_a = lfsr[1:0];         // word
-    wire [1:0] lfsr_b = lfsr[3:2];         // ink seed
-    wire [2:0] ink_sum = {1'b0, lfsr_b} + 3'd1 + {2'd0, (lfsr_b == lfsr_a)};
-    wire [1:0] ink_alt = ink_sum[1:0];
-
-    wire want_cong = trial_parity;
-    wire [1:0] nxt_word = lfsr_a;
-    wire [1:0] nxt_ink  = want_cong ? lfsr_a : ink_alt;
+    // Free running while waiting so the user start time changes the sequence.
+    reg [15:0] lfsr;
+    wire want_cong = trial_idx[0] ? ~pair_first : lfsr[8];
+    wire [1:0] nxt_word = lfsr[1:0];
+    wire [1:0] offset = lfsr[3:2]==0 ? 2'd1 : lfsr[3:2];
+    wire [1:0] nxt_ink = want_cong ? nxt_word : nxt_word + offset;
 
     //=========================================================================
-    // Mean helper: mean = sum / n, exact for n = 1..NUM_TRIALS
-    //   mean = (sum * round(65536/n) + 32768) >> 16
-    //   sum(32) * recip(17) fits in 49 bits; the product is computed with the
-    //   val shifted left by 16 so the >>16 only needs a 42-bit intermediate.
-    //=========================================================================
-    function [16:0] recip;
-        input [5:0] n;
-        begin
-            case (n)
-                6'd1:  recip = 17'd65536;
-                6'd2:  recip = 17'd32768;
-                6'd3:  recip = 17'd21845;
-                6'd4:  recip = 17'd16384;
-                6'd5:  recip = 17'd13107;
-                6'd6:  recip = 17'd10923;
-                6'd7:  recip = 17'd9362;
-                6'd8:  recip = 17'd8192;
-                6'd9:  recip = 17'd7282;
-                6'd10: recip = 17'd6554;
-                6'd11: recip = 17'd5958;
-                6'd12: recip = 17'd5461;
-                6'd13: recip = 17'd5041;
-                6'd14: recip = 17'd4681;
-                6'd15: recip = 17'd4369;
-                6'd16: recip = 17'd4096;
-                6'd17: recip = 17'd3855;
-                6'd18: recip = 17'd3641;
-                6'd19: recip = 17'd3449;
-                default: recip = 17'd3277;   // n = 20 (and any larger value)
-            endcase
-        end
-    endfunction
-
-    // sum <= 20 * 8000 = 160000, so the quotient always fits in 16 bits
-    //   mean = sum / n  ~=  (sum * round(65536/n)) >> 16
-    // The multiply is done on a 32+32 = 64-bit intermediate and the shift on a
-    // 32-bit intermediate: doing it inside a 49-bit function reg silently
-    // truncated the product and produced nonsense averages.
+    // Round half up for n=1..20. Bias numerator before reciprocal multiplication.
+    // Upward reciprocal error < 160011/2^24, smaller than 1/20.
     function [15:0] mean16;
         input [31:0] sum;
-        input [7:0]  n;
-        reg   [63:0] prod;
-        reg   [31:0] q;
-        reg   [31:0] rcp;
+        input [7:0] count;
+        reg [24:0] mul;
+        reg [42:0] prod;
         begin
-            rcp    = {15'd0, recip(n[5:0])};     // 17 -> 32 bits, zero extended
-            prod   = ({32'd0, sum} * {32'd0, rcp} + 64'd32768);
-            q      = prod >> 16;
-            mean16 = (q > 32'd65535) ? 16'hFFFF : q[15:0];
+            case(count)
+                1: mul=25'd16777216;
+                2: mul=25'd8388608;
+                3: mul=25'd5592406;
+                4: mul=25'd4194304;
+                5: mul=25'd3355444;
+                6: mul=25'd2796203;
+                7: mul=25'd2396746;
+                8: mul=25'd2097152;
+                9: mul=25'd1864136;
+                10: mul=25'd1677722;
+                11: mul=25'd1525202;
+                12: mul=25'd1398102;
+                13: mul=25'd1290556;
+                14: mul=25'd1198373;
+                15: mul=25'd1118482;
+                16: mul=25'd1048576;
+                17: mul=25'd986896;
+                18: mul=25'd932068;
+                19: mul=25'd883012;
+                20: mul=25'd838861;
+                default: mul=0;
+            endcase
+            prod=(sum[17:0]+{11'd0,count[7:1]})*mul;
+            mean16=prod[39:24];
         end
     endfunction
 
@@ -288,15 +242,16 @@ module stroop_ctrl #(
 
     wire [19:0] rt_bcd;
     bin_to_bcd u_rt_bcd (.bin(rt_ms), .bcd(rt_bcd));
+    assign rt_ms_o = rt_ms;
     assign rt_hundreds_o = rt_bcd[11:8];
     assign rt_tens_o     = rt_bcd[7:4];
     assign rt_ones_o     = rt_bcd[3:0];
 
     // 7-segment / report BCD values (used inside the FSM below)
     wire [19:0] avg_all_bcd;
-    wire [19:0] int_bcd;
+
     bin_to_bcd u_avg_all_bcd (.bin(avg_all_r),       .bcd(avg_all_bcd));
-    bin_to_bcd u_int_bcd     (.bin(interference_ms), .bcd(int_bcd));
+
 
     // trial number 1..20 -> 2 BCD digits
     wire [19:0] trial_bcd;
@@ -310,7 +265,8 @@ module stroop_ctrl #(
     always @(*) begin
         next_state = state;
         case (state)
-            S_IDLE:     if (key_start) next_state = S_STIMULUS;
+            S_IDLE:     if (key_start) next_state = S_ARM;
+            S_ARM:      if (frame_tick) next_state = S_STIMULUS;
             S_STIMULUS:
                 if (key_red || key_blue || key_green || key_yellow ||
                     (ms_counter >= TIMEOUT_MS) || key_abort)
@@ -320,8 +276,8 @@ module stroop_ctrl #(
                 if ((hold_ms == 16'd0) || key_abort) next_state = S_NEXT;
             S_NEXT:
                 if ((trial_idx == NUM_TRIALS - 1) || key_abort) next_state = S_REPORT;
-                else next_state = S_STIMULUS;
-            S_REPORT:   if (key_start) next_state = S_IDLE;
+                else next_state = S_ARM;
+            S_REPORT:   if (key_start) next_state = S_ARM;
             default:    next_state = S_IDLE;
         endcase
     end
@@ -334,13 +290,8 @@ module stroop_ctrl #(
     //=========================================================================
     // Main datapath
     //=========================================================================
-    reg        report_alt;
-
-    // address of the trial that is about to start
-    wire [7:0] next_trial_no = (state == S_NEXT) ? (trial_idx + 8'd2)
-                                                 : (trial_idx + 8'd1);
-    wire [19:0] next_trial_bcd;
-    bin_to_bcd u_next_trial_bcd (.bin({8'd0, next_trial_no}), .bcd(next_trial_bcd));
+    wire [19:0] score_bcd;
+    bin_to_bcd score(.bin({8'd0,cnt_correct}),.bcd(score_bcd));
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -350,21 +301,15 @@ module stroop_ctrl #(
             led_green     <= 1'b0;
             led_yellow    <= 1'b0;
             trial_idx     <= 8'd0;
-            trial_parity  <= 1'b1;
-            word_color    <= RED;
-            ink_color     <= BLUE;
-            is_congruent  <= 1'b0;
-            // NOTE: key_latch is NOT driven here - it has its own always block
-            // below (a second driver would make the design fail to synthesise
-            // with "multiple constant drivers for net key_latch").
+            pair_first <= 0;
+            word_color <= RED;
+            ink_color <= BLUE;
             judge_r       <= J_NONE;
             rt_ms         <= 16'd0;
             ms_counter    <= 16'd0;
             hold_ms       <= 16'd0;   // 0 = freeze finished
             test_complete <= 1'b0;
-            lfsr          <= 8'h5A;
-            lfsr_advance  <= 1'b0;
-
+            lfsr <= 16'h5A37;
             sum_cong      <= 32'd0;
             sum_incong    <= 32'd0;
             sum_all       <= 32'd0;
@@ -377,64 +322,33 @@ module stroop_ctrl #(
             seg7_blank    <= 8'hFF;
             seg7_dp       <= 8'h00;
 
-            rep_ms        <= 16'd0;
-            report_alt    <= 1'b0;
         end else begin
-            lfsr_advance  <= 1'b0;
-            test_complete <= 1'b0;
-
-
+            lfsr <= {lfsr[14:0],lfsr[15]^lfsr[13]^lfsr[12]^lfsr[10]};
+            test_complete <= 0;
+            if ((state==S_IDLE || state==S_REPORT) && key_start) begin
+                trial_idx<=0;
+                sum_cong<=0; sum_incong<=0; sum_all<=0;
+                cnt_cong<=0; cnt_incong<=0; cnt_correct<=0; cnt_wrong<=0;
+            end
             case (state)
                 //---------------------------------------------------------
                 S_IDLE: begin
-                    page_o        <= P_IDLE;
-                    led_red       <= 1'b0; led_blue  <= 1'b0;
-                    led_green     <= 1'b0; led_yellow <= 1'b0;
-                    ms_counter    <= 16'd0;
-                    trial_idx     <= 8'd0;
-                    trial_parity  <= 1'b1;
-                    judge_r       <= J_NONE;
-                    rep_ms        <= 16'd0;
-                    report_alt    <= 1'b0;
-
-                    sum_cong     <= 32'd0;
-                    sum_incong   <= 32'd0;
-                    sum_all      <= 32'd0;
-                    cnt_cong     <= 8'd0;
-                    cnt_incong   <= 8'd0;
-                    cnt_correct  <= 8'd0;
-                    cnt_wrong    <= 8'd0;
-
-                    // idle: "St 0" -> HEX1..HEX0
-                    seg7_data  <= {24'h000000, 4'h0, 4'h0};
-                    seg7_blank <= 8'hFC;
-                    seg7_dp    <= 8'h00;
+                    seg7_data<=0; seg7_blank<=8'hFC;
                 end
-
-                //---------------------------------------------------------
+                S_ARM: if (frame_tick) begin
+                    page_o <= P_STIM;
+                    judge_r <= J_NONE;
+                    ms_counter <= 0;
+                    word_color <= nxt_word;
+                    ink_color <= nxt_ink;
+                    if (!trial_idx[0]) pair_first <= want_cong;
+                    led_red<=0; led_blue<=0; led_green<=0; led_yellow<=0;
+                end
                 S_STIMULUS: begin
-                    page_o        <= P_STIM;
-                    judge_r       <= J_NONE;
-                    word_color    <= nxt_word;
-                    ink_color     <= nxt_ink;
-                    is_congruent  <= want_cong;
-                    trial_parity  <= ~trial_parity;
-                    lfsr_advance  <= 1'b1;
-                    lfsr          <= {lfsr[6:0], lfsr[7] ^ lfsr[5] ^ lfsr[4] ^ lfsr[3]};
-
-                    led_red    <= (nxt_ink == RED);
-                    led_blue   <= (nxt_ink == BLUE);
-                    led_green  <= (nxt_ink == GREEN);
-                    led_yellow <= (nxt_ink == YELLOW);
-
-                    // Reaction timer.  The counter is cleared by S_NEXT (between trials),
-                    // so on entry it is already 0 - do NOT clear it here, or the
-                    // elapsed time is wiped every clock.  Only the millisecond
-                    // increment is performed in this branch.
                     if (ms_tick) ms_counter <= ms_counter + 16'd1;
 
                     // trial number on HEX1..HEX0 (the one that is starting)
-                    seg7_data  <= {24'h000000, next_trial_bcd[7:4], next_trial_bcd[3:0]};
+                    seg7_data  <= {24'h000000, trial_bcd[7:4], trial_bcd[3:0]};
                     seg7_blank <= 8'hFC;
                     seg7_dp    <= 8'h00;
                 end
@@ -450,15 +364,14 @@ module stroop_ctrl #(
                     // A trial is only answered when a key was actually latched
                     // (the raw key inputs may still be bouncing after the
                     // release that started the next trial).
-                    if (key_red || key_blue || key_green || key_yellow)
+                    if (answered)
                         judge_r <= (key_latch == ink_color) ? J_RIGHT : J_WRONG;
                     else
                         judge_r <= J_TIMEOUT;
 
-                    // Classify with the values that are ON SCREEN NOW.
-                    // is_congruent is registered one cycle after S_STIMULUS is
-                    // entered, so it is valid here but must not be used to pick
-                    // the bucket for the *next* trial.
+                    // Reveal the answer only after judgement.
+                    led_red<=ink_color==RED; led_blue<=ink_color==BLUE;
+                    led_green<=ink_color==GREEN; led_yellow<=ink_color==YELLOW;
                     if (word_color == ink_color) begin
                         sum_cong   <= sum_cong + {16'd0, ms_counter};
                         cnt_cong   <= cnt_cong + 8'd1;
@@ -469,7 +382,7 @@ module stroop_ctrl #(
                     sum_all <= sum_all + {16'd0, ms_counter};
 
                     // correct/wrong bookkeeping (timeouts count as wrong)
-                    if (key_red || key_blue || key_green || key_yellow) begin
+                    if (answered) begin
                         if (key_latch == ink_color) cnt_correct <= cnt_correct + 8'd1;
                         else                        cnt_wrong   <= cnt_wrong   + 8'd1;
                     end else begin
@@ -488,51 +401,19 @@ module stroop_ctrl #(
                     if (ms_tick && (hold_ms != 16'd0))
                         hold_ms <= hold_ms - 16'd1;
 
-                    // HEX3 = b (right) / E (wrong) / C (timeout); HEX2..HEX0 = RT
-                    case (judge_r)
-                        J_RIGHT: seg7_data <= {16'h0000, 4'hB, rt_bcd[11:8], rt_bcd[7:4], rt_bcd[3:0]};
-                        J_WRONG: seg7_data <= {16'h0000, 4'hE, rt_bcd[11:8], rt_bcd[7:4], rt_bcd[3:0]};
-                        default: seg7_data <= {16'h0000, 4'hC, rt_bcd[11:8], rt_bcd[7:4], rt_bcd[3:0]};
-                    endcase
-                    seg7_blank <= 8'hF0;
-                    seg7_dp    <= 8'h00;
+                    seg7_data <= {trial_bcd[7:0],4'h0,
+                        judge_r==J_RIGHT ? 4'hB : judge_r==J_WRONG ? 4'hE : 4'hC,rt_bcd[15:0]};
+                    seg7_blank <= 8'h20;
                 end
-
-                //---------------------------------------------------------
                 S_NEXT: begin
-                    ms_counter    <= 16'd0;   // cleared only here, between trials
-                    if (trial_idx < NUM_TRIALS - 1)
-                        trial_idx <= trial_idx + 8'd1;
+                    if (trial_idx < NUM_TRIALS-1) trial_idx <= trial_idx+8'd1;
                 end
-
-                //---------------------------------------------------------
                 S_REPORT: begin
-                    page_o        <= P_REPORT;
-                    test_complete <= 1'b1;
-                    // the 1 ms tick must keep running here: rep_ms drives the
-                    // 2 s page alternation of the report readout
-                    led_red       <= 1'b0; led_blue  <= 1'b0;
-                    led_green     <= 1'b0; led_yellow <= 1'b0;
-
-                    // alternate every 2 s between the interference magnitude
-                    // ("1"/"2"/"3") and the overall mean ("A" + ms)
-                    if (ms_tick) begin
-                        if (rep_ms >= 16'd2000) begin
-                            rep_ms     <= 16'd0;
-                            report_alt <= ~report_alt;
-                        end else begin
-                            rep_ms <= rep_ms + 16'd1;
-                        end
-                    end
-
-                    if (report_alt)
-                        seg7_data <= {20'h00000, 4'hA, avg_all_bcd[7:4], avg_all_bcd[3:0]};
-                    else
-                        seg7_data <= {20'h00000, 4'h1, int_bcd[7:4], int_bcd[3:0]};
-                    seg7_blank <= 8'hF8;
-                    seg7_dp    <= 8'h00;
+                    page_o<=P_REPORT; test_complete<=1;
+                    led_red<=0;led_blue<=0;led_green<=0;led_yellow<=0;
+                    seg7_data<={score_bcd[7:0],8'd0,avg_all_bcd[15:0]};
+                    seg7_blank<=8'h30;
                 end
-
                 default: begin
                 end
             endcase

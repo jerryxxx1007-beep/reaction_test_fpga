@@ -10,6 +10,7 @@ set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/button_deboun
 set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/seg7_driver.v
 set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/bin_to_bcd.v
 
+set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/reaction_screen.v
 # ---- task 1: visual reaction time -----------------------------------------
 set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/random_wait.v
 set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/reaction_timer.v
@@ -25,15 +26,13 @@ set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/vga_stroop.v
 set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/stroop_ctrl.v
 set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/stroop_top.v
 
-# ---- task 3: audio-visual dual attention ----------------------------------
-set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/buzzer_pwm.v
-set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/dual_attn_ctrl.v
-set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/dual_attn_top.v
-
-# ---- task 4: adaptive difficulty ------------------------------------------
-set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/adaptive_ctrl.v
-set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/adaptive_demo_top.v
-
+# ---- VGA arcade -------------------------------------------------------------
+set_global_assignment -name SYSTEMVERILOG_FILE ../reaction_test_fpga/rtl/neuro_arcade.sv
+set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/arcade_font.v
+set_location_assignment PIN_AA23 -to SW14
+set_location_assignment PIN_AA22 -to SW15
+set_instance_assignment -name IO_STANDARD "2.5 V" -to SW14
+set_instance_assignment -name IO_STANDARD "2.5 V" -to SW15
 # ---- run-time task selector ----------------------------------------------
 set_global_assignment -name VERILOG_FILE ../reaction_test_fpga/rtl/task_select_top.v
 

@@ -106,7 +106,7 @@ module random_wait (
                     next_state = WAITING;
             end
             WAITING: begin
-                if (ms_counter >= wait_ms)
+                if (!start && ms_counter >= wait_ms)
                     next_state = DONE;
             end
             DONE: begin
@@ -144,7 +144,13 @@ module random_wait (
                 end
 
                 WAITING: begin
-                    if (ms_tick) begin
+                    // A retried trial can start while a previous wait remains.
+                    if (start) begin
+                        wait_ms <= lfsr_scaled;
+                        ms_counter <= 0;
+                        active <= 1;
+                        lfsr_advance <= 1;
+                    end else if (ms_tick) begin
                         if (ms_counter >= wait_ms) begin
                             // Wait period completed
                             ms_counter <= 16'd0;

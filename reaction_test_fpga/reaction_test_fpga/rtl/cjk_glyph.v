@@ -8,14 +8,14 @@
 //=============================================================================
 
 module cjk_glyph (
-    input  wire [5:0]  c,      // glyph index
+    input  wire [6:0]  c,      // glyph index
     input  wire [4:0]  row,    // 0..31
     output reg  [31:0] bits    // MSB = leftmost pixel
 );
 
     always @(*) begin
         case (c)
-            6'd0: begin
+            7'd0: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -52,7 +52,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd1: begin
+            7'd1: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -89,7 +89,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd2: begin
+            7'd2: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -126,7 +126,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd3: begin
+            7'd3: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -163,7 +163,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd4: begin
+            7'd4: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -200,7 +200,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd5: begin
+            7'd5: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -237,7 +237,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd6: begin
+            7'd6: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -274,7 +274,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd7: begin
+            7'd7: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -311,7 +311,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd8: begin
+            7'd8: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -348,7 +348,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd9: begin
+            7'd9: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -385,7 +385,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd10: begin
+            7'd10: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -422,7 +422,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd11: begin
+            7'd11: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -459,7 +459,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd12: begin
+            7'd12: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -496,7 +496,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd13: begin
+            7'd13: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -533,7 +533,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd14: begin
+            7'd14: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -570,7 +570,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd15: begin
+            7'd15: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -607,7 +607,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd16: begin
+            7'd16: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -644,7 +644,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd17: begin
+            7'd17: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -681,7 +681,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd18: begin
+            7'd18: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -718,7 +718,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd19: begin
+            7'd19: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -755,7 +755,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd20: begin
+            7'd20: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -792,7 +792,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd21: begin
+            7'd21: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -829,7 +829,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd22: begin
+            7'd22: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -866,7 +866,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd23: begin
+            7'd23: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -903,7 +903,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd24: begin
+            7'd24: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -940,7 +940,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd25: begin
+            7'd25: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -977,7 +977,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd26: begin
+            7'd26: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1014,7 +1014,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd27: begin
+            7'd27: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1051,7 +1051,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd28: begin
+            7'd28: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1088,7 +1088,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd29: begin
+            7'd29: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1125,7 +1125,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd40: begin
+            7'd40: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1162,7 +1162,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd41: begin
+            7'd41: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1199,7 +1199,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd42: begin
+            7'd42: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1236,7 +1236,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd43: begin
+            7'd43: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1273,7 +1273,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd44: begin
+            7'd44: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1310,7 +1310,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd45: begin
+            7'd45: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1347,7 +1347,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd46: begin
+            7'd46: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1384,7 +1384,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd47: begin
+            7'd47: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1421,7 +1421,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd48: begin
+            7'd48: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1458,7 +1458,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd49: begin
+            7'd49: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1495,7 +1495,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd50: begin
+            7'd50: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1532,7 +1532,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd51: begin
+            7'd51: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1569,7 +1569,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd52: begin
+            7'd52: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1606,7 +1606,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd53: begin
+            7'd53: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1643,7 +1643,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd54: begin
+            7'd54: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1680,7 +1680,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd55: begin
+            7'd55: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1717,7 +1717,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd56: begin
+            7'd56: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1754,7 +1754,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd57: begin
+            7'd57: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1791,7 +1791,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd58: begin
+            7'd58: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1828,7 +1828,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd59: begin
+            7'd59: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1865,7 +1865,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd60: begin
+            7'd60: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1902,7 +1902,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd61: begin
+            7'd61: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1939,7 +1939,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd62: begin
+            7'd62: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -1976,7 +1976,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd63: begin
+            7'd63: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -2013,7 +2013,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd64: begin
+            7'd64: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -2050,7 +2050,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd65: begin
+            7'd65: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;
@@ -2087,7 +2087,7 @@ module cjk_glyph (
                     default: bits = 32'h00000000;
                 endcase
             end
-            6'd66: begin
+            7'd66: begin
                 case (row)
                     5'd 0: bits = 32'h00000000;
                     5'd 1: bits = 32'h00000000;

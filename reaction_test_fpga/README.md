@@ -1,143 +1,64 @@
-# DE2-115 反应速度与注意力测试
+# DE2-115 反应、记忆与双人对抗
 
-四个独立的 Quartus 工程共用 Verilog 源码。**推荐直接用 `proj_tasks` 工程：一个比特流包含全部四个任务，板上一拨开关就能切换，不用重新编译、重新烧写。**
+在 DE2-115 上将 VGA 接到显示器。下载 `proj_tasks/output_files/pker_tasks.sof` 后，SW17、SW16 选择任务，SW15 选择新玩法。下为 0，上为 1。仅使用 50 MHz 板载时钟、按键、LED、数码管、LCD 与 VGA，无需音频设备。
 
-平台：Terasic DE2-115（Cyclone IV E EP4CE115F29C7，50 MHz），Quartus Prime Lite 20.1.1。
+## 快速操作
 
-## 一、推荐用法：一个比特流切换四个任务
+| SW17 | SW16 | SW15 | 任务 | 操作 |
+|---|---|---|---|---|
+| 0 | 0 | 任意 | 视觉反应 | KEY0 复位，KEY1 开始，VGA 变绿或 LEDR0 亮后按 KEY2 |
+| 0 | 1 | 任意 | 色词干扰 | 按墨水颜色作答，KEY0 红、KEY1 蓝、KEY2 绿、KEY3 黄 |
+| 1 | 0 | 0 | 空间记忆 | 从左到右为 KEY3、KEY2、KEY1、KEY0。等提示“请依次按键”后再输入 |
+| 1 | 0 | 1 | 动态追踪 | 记住金色球。停止后按 A、B、C、D 对应的 KEY3、KEY2、KEY1、KEY0 |
+| 1 | 1 | 0 | 移动靶射击 | P1 按 KEY3，P2 按 KEY0。瞄准竖线，每人每靶一次 |
+| 1 | 1 | 1 | 极速反应 | P1 按 KEY3，P2 按 KEY0。绿色 GO 抢答，红色 STOP 保持不动 |
 
-### 编译与下载
+任务二至四用 SW0 拨上复位，再拨下运行。开始前先把 SW1 拨下，选定玩法后拨上。任务四用 SW14 下选单人，上选双人。双人射击上方为 P1，下方为 P2。新玩法有三秒倒计时，结算后将 SW1 拨下再拨上重开。中途切换新玩法或人数会返回待机，SW0 可随时中止。
 
-~~~powershell
-# 在 Quartus 里打开 proj_tasks\pker_tasks.qpf，或者：
-cd proj_tasks
-D:\quartus\quartus\bin64\quartus_sh.exe --flow compile pker_tasks
+新玩法左四位数码管显示 P1 得分，右四位显示单人最佳或 P2 得分。高位红灯指示模式，低位红灯显示进度，记忆闪烁由 LEDR13 到 LEDR10 对应。绿灯显示答题、结算与反馈状态。各模式分开保存本次通电最高分，重新配置或掉电清空。
 
-# 下载（仓库根目录）
-.\flash.ps1 all
-~~~
+## 任务一 · VGA 视觉反应
 
-实测结果：Analysis & Synthesis / Fitter / Assembler / Timing Analyzer 全部 0 error，
-setup slack **+1.943 ns**、hold slack +0.401 ns（50 MHz 时序达标）。
+SW17 和 SW16 均拨下。KEY0 复位，KEY1 启动。每轮倒计时 3、2、1，橙色等待约 1–5 秒。绿色 GO 出现时按 KEY2 并松开。系统在一帧的消隐末尾点亮 LEDR0 并开始计时，显示器扫描、面板延迟与约 20 ms 按键消抖均可能影响实际成绩。
 
-### 切换任务
+在等待阶段抢跑会重试，5 秒未响应记作超时。下方五个格子保留本轮测试的成绩，星号标出最快成绩。结束后显示有效轮次平均值和最快成绩，若全部超时则无有效成绩。再按 KEY1 开始下一组。
 
-用板上任意两个滑动开关 **SW17 / SW16** 选择当前任务，拨动即可切换，无需复位：
+仅运行任务一可打开根目录 pker.qpf，顶层为 reaction_vga_top，输出 output_files/pker.sof。四合一版本仍用 proj_tasks/pker_tasks.qpf。两者均支持 VGA。独立版编译 0 错误、47 警告。rx_test.sv 加速毫秒节拍并直接注入消抖后的事件，覆盖抢跑重试、倒计时、超时、均值及重开。
 
-| SW17 | SW16 | 任务 |
-|---|---|---|
-| 0 | 0 | 任务一 视觉反应速度 |
-| 0 | 1 | 任务二 色词干扰（Stroop） |
-| 1 | 0 | 任务三 视听双任务 |
-| 1 | 1 | 任务四 自适应难度 |
+## 任务二 · 色词干扰
 
-> 注意开关顺序是 SW17 在高位。板上 SW17 在 SW16 的左边/上方，具体以板子丝印为准。
-> 每个任务保留自己的内部状态；切换回来会从原状态继续，按该任务自己的复位（SW0）可重新开始。
+SW17 下、SW16 上。SW0 下，拨起 SW1 开始。看字的颜色，忽略字义。例如蓝色的“红”应按 KEY1。屏幕底部从左到右对应 KEY3 黄、KEY2 绿、KEY1 蓝、KEY0 红。每两题随机安排一道一致题和一道不一致题。答题时 LED 熄灭，提交后显示正确答案 1.5 秒。HEX7–6 为题号，HEX4 为判定（b 对、E 错、C 超时），HEX3–0 为毫秒。
 
-四个任务的按键含义与原独立工程一致，见下节。
+20 题后，HEX7–6 为答对数，HEX3–0 为总平均用时。均值含错题，超时按 8000 毫秒计入。干扰差值为不一致平均减去一致平均，负值说明这组不一致题用时更短。计时从新一帧前的消隐末尾开始，成绩含扫描、显示器和按键消抖延迟。放下再拨起 SW1 重测。中途切换任务会清空本局。
 
-## 二、各任务的完整工程（单独使用）
+独立工程为 proj_stroop/pker_stroop.qpf，使用 flash.ps1 m2。Quartus 编译 0 错误、42 警告。stroop_test.sv 加速毫秒和帧节拍并注入按键事件，检查 20 题、分组、答错、超时、负值及重测。
 
-| 代号 | 测试 | Quartus 工程 | 操作 |
-|---|---|---|---|
-| m1 | 视觉反应速度 | [pker.qpf](pker.qpf) | KEY0 复位，KEY1 开始，看到 LEDR0 亮后按 KEY2 |
-| m2 | 色词干扰（Stroop） | [pker_stroop.qpf](proj_stroop/pker_stroop.qpf) | 接 VGA，SW1 开始。按字的**显示颜色**选键：KEY0 红、KEY1 蓝、KEY2 绿、KEY3 黄 |
-| m3 | 视听双任务 | [pker_dual.qpf](proj_dual/pker_dual.qpf) | SW1 从低拨到高启动，KEY0~KEY3 对应答案 1~4 |
-| m4 | 自适应难度演示 | [pker_adaptive.qpf](proj_adaptive/pker_adaptive.qpf) | KEY0 快速答对，KEY1 慢速答对，KEY2 答错，KEY3 极快答对 |
-| all | 四任务切换 | [pker_tasks.qpf](proj_tasks/pker_tasks.qpf) | SW17/SW16 选任务，见上表 |
+## 规则与计分
 
-m2~m4 用 SW0 拨高复位、拨低运行。
+- **空间记忆**共 10 关，由 3 个位置增至 12 个。每关重新生成，允许相邻位置重复，每次闪烁间留 160 ms 暗场。答错、同时按多个键或单步超过 8 秒结束。每关得分为长度乘 10，满分 750。记忆长度为已完整通过的最长序列，准确率按单步统计。
+- **动态追踪**共 10 轮。金球高亮 2 秒，隐去颜色后运动 5 秒，8 秒内四选一。第 4、7 轮增至 10、12 球并提速。新增球作干扰用，边缘与球间采用离散反弹。每题 100 分。前两种玩法的平均用时包含答错及超时。
+- **移动靶射击**共 20 靶。单靶 1.5 秒，间隔含反馈与准备各 0.3 秒。中心偏差不超过 10、25、48 像素分别得 100、70、40 分。连续第 5 次命中起翻倍。漏射或脱靶扣 20 分，最低 0 分，连击清零。未射击按 250 像素计入平均偏差。最高 3600 分。
+- **极速反应**每轮先等待 1 至 5 秒，可能插入 700 ms 的 STOP 和第二段等待。抢跑判负。GO 后 2 秒内作答，双人先得 4 分胜出，同毫秒或双方均超时重赛。单人共 7 轮。平均和最快只计算 GO 后有效按键，无有效记录显示 0。按键有约 20 ms 消抖，屏幕刷新和显示器延迟也会影响反应时间。
+- 评级按本模式满分的 90%、75%、55%、35% 分为 S、A、B、C，余下为 D。仅用于游戏反馈。
 
-## 三、任务二的指标定义（本次修正）
+## 编译、仿真与下载
 
-任务二计算并显示以下四项，都按毫秒显示：
-
-```
-一致题     = 字形与墨色相同的试次
-不一致题   = 字形与墨色不同的试次
-一致平均   = 一致题反应时间总和 / 一致题数
-不一致平均 = 不一致题反应时间总和 / 不一致题数
-平均       = 全部试次反应时间总和 / 试次数
-认知干扰效应 = 不一致平均 − 一致平均        ← 就是要求的定义
-```
-
-VGA 报告页会同时列出 一致 / 不一致 / 干扰效应 / 平均 四行数值。
-7 段数码管在报告状态交替显示 `1`(干扰效应) 和 `A`(平均) 两组三位数。
-
-仿真验证结果（8 题）：
-
-```
-congruent avg   : 387 ms (expected 387)
-incongruent avg : 420 ms (expected 420)
-overall avg     : 395 ms (expected 395)
-interference    = 420 - 387 = 33 ms (expected 33)
-```
-
-## 四、本次修复的主要问题
-
-| 问题 | 现象 | 原因与修复 |
-|---|---|---|
-| 外接显示屏看不到黄字 | 屏幕上从不出黄色字符 | 旧的字形 ROM **没有“黄”这个字形**（索引 3 是空的），且刺激字的索引取的是**墨色**。现在刺激字固定用 `word_color + k`（红/蓝/绿/黄都是 ROM 实有字形），墨色只做 RGB 混合。仿真确认黄字有 1474 个像素、黄色标记条 96583 个像素 |
-| 干扰效应没显示 | 报告页没有干扰值 | 旧代码把干扰值塞进 8 位 BCD 字段，宽度不够；且除以 n 的算法有截断错误。已改为 64 位中间量计算，并从 VGA 与数码管两处输出 |
-| 应答后冻结阶段卡死 | 做完一题就不再进入下一题 | 1 ms 时基 `ms_tick` 用组合比较 `clk_div == N-1` 产生，而同一拍 `clk_div` 就被清零，消费者永远看不到；已改为**寄存器脉冲**。这个问题在模块 1/2/3 都存在，已统一修正 |
-| 冻结计数不可靠 | 结果页永不退出 | 正向计数 + 参数比较有歧义，改成**倒计时**（进 S_CHECK 时装 `RESULT_HOLD`，每毫秒减 1，到 0 退出） |
-| Quartus 综合失败 | `multiple constant drivers for net key_latch` | `key_latch` 被两个 always 块驱动，删除主状态机里的重复赋值 |
-| 无法切换任务 | 每次换任务都要重新编译烧写 | 新增 `task_select_top.v`：同时例化四个任务，用 SW17/SW16 多路选择输出。另有上电复位脉冲保证 VGA 首帧确定 |
-
-## 五、仿真
-
-`sim/` 下提供四个任务 + 切换逻辑的测试平台，ModelSim SE-64 10.6e 实测通过：
+在工程根目录运行以下 PowerShell 命令。如安装目录不同，请修改第一行。仅下载时只需第一行和最后一行。
 
 ~~~powershell
-cd reaction_test_fpga\sim
-vsim -do sim_all.do
-
-vsim -c work.tb_stroop_test   -do "run -all"
-vsim -c work.tb_reaction_test -do "run -all"
-vsim -c work.tb_dual_attn     -do "run -all"
-vsim -c work.tb_adaptive      -do "run -all"
-vsim -c work.tb_task_select   -do "run -all"
+$env:QUARTUS_ROOTDIR = 'C:\intelFPGA_lite\20.1\quartus'
+Push-Location proj_tasks
+& "$env:QUARTUS_ROOTDIR\bin64\quartus_sh.exe" --flow compile pker_tasks
+Pop-Location
+& "$env:QUARTUS_ROOTDIR\bin64\quartus_pgm.exe" -c "USB-Blaster [USB-0]" -m jtag -o "p;proj_tasks/output_files/pker_tasks.sof"
 ~~~
 
-实测结果：
+板上下载线接 JTAG，开关放 RUN。下载为易失配置。断电后须重新下载。在 Quartus 的 bin64 已加入 PATH 或设置好 QUARTUS_ROOTDIR 后，也可运行 `.\flash.ps1 all` 下载四合一版本。`m1`、`m2` 使用独立工程，`m3`、`m4` 使用四合一工程并提示开关位置。
 
-- `tb_stroop_test`：8 题全部完成，均值/干扰效应/黄字全部 PASS
-- `tb_reaction_test`：刺激出现、反应时间 270 ms 在合理区间内
-- `tb_dual_attn`：15 题跑完，视觉/听觉/双任务各 5/5 正确
-- `tb_adaptive`：正确率变化时难度收敛到 level 5
-- `tb_task_select`：四种开关组合全部正确选中对应任务，VGA 同步正常
+从 proj_tasks 文件夹执行 `vsim -c -do ../reaction_test_fpga/sim/arcade.do`。核心测试加速毫秒计时；顶层测试使用真实分频，验证任务选择、VGA、消抖和复位。字库由 arcade_font.v 从 ../reaction_test_fpga/rtl/arcade_font.hexdata 读取，须保留相对目录。主要逻辑在 neuro_arcade.sv，顶层为 task_select_top.v。
 
-**关于 time 单位**：所有测试台都是 `timescale 1ns/1ps`，`run` 的时长要写完整单位（`run 30000ms`），
-并且长等待要用循环展开（如 `repeat (30000) #1_000_000`），因为 Verilog 的 32 位字面量装不下超过约 4.29 秒的数值。
+## 验证范围
 
-## 六、源码结构
+Quartus Prime Lite 20.1.1，EP4CE115F29C7，50 MHz。新版编译 0 错误、149 警告，已约束时钟最差建立/保持裕量为 +1.257 / +0.102 ns。保留任务一原 LCD 锁存器、未约束派生时钟等警告。仿真和 JTAG 配置成功不代表所有显示器及实体按键均已实测。
 
-```
-reaction_test_fpga/
-├── rtl/
-│   ├── 任务一  reaction_test_top.v reaction_ctrl.v random_wait.v reaction_timer.v
-│   │           lcd_driver.v lcd_msg_gen.v
-│   ├── 任务二  stroop_top.v stroop_ctrl.v vga_stroop.v vga_timing.v cjk_glyph.v
-│   ├── 任务三  dual_attn_top.v dual_attn_ctrl.v buzzer_pwm.v
-│   ├── 任务四  adaptive_demo_top.v adaptive_ctrl.v
-│   ├── 任务切换 task_select_top.v
-│   └── 公共    button_debounce.v seg7_driver.v bin_to_bcd.v
-├── sim/       tb_*.v 与 sim_all.do
-├── tools/     gen_glyph_rom.py      # 从 Windows 楷体生成 cjk_glyph.v
-├── proj_tasks/                      # 四任务合一工程（推荐）
-├── proj_stroop/  proj_dual/  proj_adaptive/
-└── pker.qpf / pker.qsf              # 任务一独立工程
-```
-
-`cjk_glyph.v` 由 `tools/gen_glyph_rom.py` 生成，不要手改。要加新汉字，在脚本的
-`STROOP_EXT` 字典里加索引和字符，然后运行：
-
-~~~powershell
-python tools/gen_glyph_rom.py
-~~~
-
-## 七、引脚来源
-
-所有引脚均取自 `DE2_115_User_manual.pdf`（Table 4-1/4-2/4-4/4-6）：
-CLOCK_50=Y2，KEY0~3=M23/M21/N21/R24，SW0/SW1=AB28/AC28，SW16/SW17=Y24/Y23，
-LEDR[17:0]、LEDG[8:0]、HEX0~7、VGA_RGB、LCD 均与手册一致。
+四合一 VGA 输出在像素时钟下降沿锁存 RGB、消隐和行场同步，上升沿采样。板级仿真对模块三、四各检查一个完整扫描周期。外部 DAC 和显示器的实际表现仍需实测。

@@ -14,11 +14,13 @@
 //   LEDR       red / blue / yellow ink indicator,  LEDG0 = green ink
 //=============================================================================
 
-module stroop_top #(
+module stroop_core #(
+    parameter COMBINED = 0,
     parameter NUM_TRIALS   = 20,
     parameter RESP_TIMEOUT = 8000,   // response window, ms
     parameter RESULT_HOLD  = 1500    // freeze time after answering, ms
 ) (
+    input wire selected,
     input  wire        CLOCK_50,
     input  wire        SW0,           // reset, active high
     input  wire        SW1,           // start, rising edge
@@ -65,12 +67,18 @@ module stroop_top #(
     //   RED answer, so using it as the start button swallowed the first red
     //   answer of every run.
     //--------------------------------------------------------------------
-    reg sw1_d;
-    always @(posedge CLOCK_50 or negedge rst_n) begin
-        if (!rst_n) sw1_d <= 1'b0;
-        else        sw1_d <= SW1;
+    wire frame_tick;
+    wire [15:0] elapsed;
+    wire game_rst_n = rst_n && (!COMBINED || selected);
+    reg sw1_d, sync1, sync2;
+    always @(posedge CLOCK_50 or negedge game_rst_n)
+        if(!game_rst_n) begin sync1<=0; sync2<=0; end
+        else begin sync1<=SW1; sync2<=sync1; end
+    always @(posedge CLOCK_50 or negedge game_rst_n) begin
+        if (!game_rst_n) sw1_d <= 1'b0;
+        else        sw1_d <= sync2;
     end
-    wire start_pulse = SW1 & ~sw1_d;
+    wire start_pulse = sync2 & ~sw1_d;
 
     //--------------------------------------------------------------------
     // Controller
@@ -79,6 +87,7 @@ module stroop_top #(
     wire [1:0]  word_color, ink_color;
     wire [7:0]  trial_no;
     wire [1:0]  judge;
+    wire [15:0] rt_ms;
     wire [3:0]  rt_h, rt_t, rt_o;
     wire [3:0]  trial_t, trial_o;
     wire [15:0] avg_cong, avg_incong, avg_all;
@@ -101,7 +110,7 @@ module stroop_top #(
         .RESULT_HOLD  (RESULT_HOLD)
     ) u_ctrl (
         .clk              (CLOCK_50),
-        .rst_n            (rst_n),
+        .rst_n(game_rst_n),.frame_tick(frame_tick),.elapsed(elapsed),
         .key_red          (k0_press),
         .key_blue         (k1_press),
         .key_green        (k2_press),
@@ -120,6 +129,7 @@ module stroop_top #(
         .ink_color_o      (ink_color),
         .trial_no_o       (trial_no),
         .judge_o          (judge),
+        .rt_ms_o          (rt_ms),
         .rt_hundreds_o    (rt_h),
         .rt_tens_o        (rt_t),
         .rt_ones_o        (rt_o),
@@ -144,10 +154,7 @@ module stroop_top #(
     //--------------------------------------------------------------------
     // VGA
     //--------------------------------------------------------------------
-    // The word is frozen on screen on the result page, and kept visible on the
-    // stimulus page only after answering, otherwise the line markers show.
-    wire reveal_word = (page == 3'd2);
-    wire [15:0] rt_ms = {8'd0, rt_h} * 16'd100 + {8'd0, rt_t} * 16'd10 + {8'd0, rt_o};
+    wire reveal_word = (page == 3'd1) || (page == 3'd2);
 
     vga_stroop u_vga (
         .clk50       (CLOCK_50),
@@ -162,7 +169,8 @@ module stroop_top #(
         .avg_cong    (avg_cong),
         .avg_incong  (avg_incong),
         .avg_all     (avg_all),
-        .interference(interference_ms),
+        .interference(interference_ms),.negative(interference[16]),
+        .score(n_correct),.frame_tick(frame_tick),.elapsed(elapsed),
         .vga_r       (VGA_R),
         .vga_g       (VGA_G),
         .vga_b       (VGA_B),
@@ -193,4 +201,60 @@ module stroop_top #(
         .dp_out ()
     );
 
+endmodule
+module stroop_top #(
+    parameter NUM_TRIALS   = 20,
+    parameter RESP_TIMEOUT = 8000,   // response window, ms
+    parameter RESULT_HOLD  = 1500    // freeze time after answering, ms
+) (
+    input  wire        CLOCK_50,
+    input  wire        SW0,           // reset, active high
+    input  wire        SW1,           // start, rising edge
+    input  wire        KEY0,          // RED
+    input  wire        KEY1,          // BLUE
+    input  wire        KEY2,          // GREEN
+    input  wire        KEY3,          // YELLOW
+    output wire        LEDR0,         // RED ink
+    output wire        LEDR1,         // BLUE ink
+    output wire        LEDG0,         // GREEN ink
+    output wire        LEDR2,         // YELLOW ink
+    output wire [6:0]  HEX0, HEX1, HEX2, HEX3, HEX4, HEX5, HEX6, HEX7,
+    // ---- VGA (ADV7123) ----
+    output wire [7:0]  VGA_R,
+    output wire [7:0]  VGA_G,
+    output wire [7:0]  VGA_B,
+    output wire        VGA_CLK,
+    output wire        VGA_HS,
+    output wire        VGA_VS,
+    output wire        VGA_BLANK_N,
+    output wire        VGA_SYNC_N
+);
+    stroop_core #(0,NUM_TRIALS,RESP_TIMEOUT,RESULT_HOLD) game(
+        .selected(1'b1),.CLOCK_50(CLOCK_50),
+        .SW0(SW0),
+        .SW1(SW1),
+        .KEY0(KEY0),
+        .KEY1(KEY1),
+        .KEY2(KEY2),
+        .KEY3(KEY3),
+        .LEDR0(LEDR0),
+        .LEDR1(LEDR1),
+        .LEDG0(LEDG0),
+        .LEDR2(LEDR2),
+        .HEX0(HEX0),
+        .HEX1(HEX1),
+        .HEX2(HEX2),
+        .HEX3(HEX3),
+        .HEX4(HEX4),
+        .HEX5(HEX5),
+        .HEX6(HEX6),
+        .HEX7(HEX7),
+        .VGA_R(VGA_R),
+        .VGA_G(VGA_G),
+        .VGA_B(VGA_B),
+        .VGA_CLK(VGA_CLK),
+        .VGA_HS(VGA_HS),
+        .VGA_VS(VGA_VS),
+        .VGA_BLANK_N(VGA_BLANK_N),
+        .VGA_SYNC_N(VGA_SYNC_N));
 endmodule

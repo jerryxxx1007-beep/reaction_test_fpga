@@ -58,6 +58,10 @@ module reaction_ctrl (
 
     reg [3:0] state;
     reg [3:0] next_state;
+    reg replay;
+    always @(posedge clk or negedge rst_n)
+        if (!rst_n) replay <= 0;
+        else replay <= (state==S_AVG_DISPLAY && key_start);
 
     //=========================================================================
     // Trial data storage
@@ -160,12 +164,12 @@ module reaction_ctrl (
         next_state = state;
         case (state)
             S_IDLE: begin
-                if (key_start)
+                if (key_start || replay)
                     next_state = S_COUNTDOWN;
             end
 
             S_COUNTDOWN: begin
-                if (cd_value == 4'd0 && cd_tick)
+                if (cd_counter >= 16'd2999 && cd_tick)
                     next_state = S_WAIT_RANDOM;
             end
 
@@ -251,7 +255,7 @@ module reaction_ctrl (
 
             // Countdown
             cd_counter     <= 16'd0;
-            cd_value       <= 4'd0;
+            cd_value       <= 4'd3;
 
             // Trial data
             trial_idx      <= 3'd0;
@@ -276,7 +280,7 @@ module reaction_ctrl (
 
         end else begin
             // Defaults for pulse signals
-            rw_start       <= 1'b0;
+            rw_start       <= (state==S_COUNTDOWN && next_state==S_WAIT_RANDOM);
             rt_arm         <= 1'b0;
             rt_stimulus_on <= 1'b0;
             test_done      <= 1'b0;
@@ -288,6 +292,7 @@ module reaction_ctrl (
                     led_debug    <= 8'b0000_0001;   // LED[0] on = idle
                     
                     // Reset trial data for new test
+                    cd_value     <= 4'd3;
                     trial_idx    <= 3'd0;
                     time_sum     <= 16'd0;
                     valid_count  <= 3'd0;
@@ -308,10 +313,10 @@ module reaction_ctrl (
 
                     // Count from 3 to 1
                     if (cd_tick) begin
-                        if (cd_counter < 1000) begin        // 0-999ms: show "3"
+                        if (cd_counter < 999) begin        // 0-999ms: show "3"
                             cd_value <= 4'd3;
                             cd_counter <= cd_counter + 16'd1;
-                        end else if (cd_counter < 2000) begin // 1000-1999ms: show "2"
+                        end else if (cd_counter < 1999) begin // 1000-1999ms: show "2"
                             cd_value <= 4'd2;
                             cd_counter <= cd_counter + 16'd1;
                         end else if (cd_counter < 3000) begin // 2000-2999ms: show "1"
@@ -331,7 +336,7 @@ module reaction_ctrl (
                 S_WAIT_RANDOM: begin
                     led_stimulus <= 1'b0;
                     led_debug    <= 8'b0000_0100;   // LED[2] = random wait
-                    rw_start     <= 1'b1;            // trigger random wait
+                    // Single request issued on entry to this state.
                     rt_arm       <= 1'b1;            // arm the reaction timer
                     
                     // Show current test number: "t-1", "t-2", etc.
@@ -406,7 +411,7 @@ module reaction_ctrl (
                 S_NEXT_TEST: begin
                     led_stimulus <= 1'b0;
                     cd_counter   <= 16'd0;     // reset countdown for next trial
-                    cd_value     <= 4'd0;
+                    cd_value     <= 4'd3;
                     if (trial_idx < NUM_TRIALS - 1)
                         trial_idx <= trial_idx + 3'd1;
                 end
@@ -416,7 +421,7 @@ module reaction_ctrl (
                     led_stimulus <= 1'b0;
                     led_debug    <= 8'b1111_1111;     // all LEDs on = warning
                     cd_counter   <= 16'd0;             // reset countdown for retry
-                    cd_value     <= 4'd0;
+                    cd_value     <= 4'd3;
                     // Show "EARL" on 7-seg
                     seg7_data    <= {16'h0000, 4'hE, 4'hA, 4'h5, 4'hE};
                     seg7_blank   <= 8'hF0;

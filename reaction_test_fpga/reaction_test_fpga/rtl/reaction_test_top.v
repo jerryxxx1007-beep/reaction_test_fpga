@@ -13,6 +13,8 @@
 //=============================================================================
 
 module reaction_test_top (
+    input wire [9:0] scan_x, scan_y,
+    output wire [23:0] video,
     // ---- Clock & Reset ----
     input  wire        CLOCK_50,         // 50MHz system clock
     input  wire        KEY0,             // KEY[0]: global reset (active low)
@@ -146,16 +148,24 @@ module reaction_test_top (
         .waiting_stimulus ()
     );
 
+    // Hold the random pulse to the end of vertical blanking. Start the
+    // timer and LED just before the first visible pixel of the new frame.
+    reg ready;
+    always @(posedge CLOCK_50 or negedge rst_n)
+        if (!rst_n) ready <= 0;
+        else if (ctrl_state!=2) ready <= 0;
+        else if (rw_done) ready <= 1;
+    wire show_now = ready && scan_y==524 && scan_x==796;
     // --- Main controller ---
     reaction_ctrl u_reaction_ctrl (
         .clk                 (CLOCK_50),
         .rst_n               (rst_n),
         .key_start           (btn_start_press),
-        .key_response        (btn_resp_press),
+        .key_response        (btn_resp_press || btn_resp_stable),
         .led_stimulus        (led_stimulus),
         .led_debug           (led_debug),
         .rw_start            (rw_start),
-        .rw_done             (rw_done),
+        .rw_done             (show_now),
         .rw_wait_ms          (rw_wait_ms),
         .rt_arm              (rt_arm),
         .rt_stimulus_on      (rt_stimulus_on),
@@ -194,7 +204,7 @@ module reaction_test_top (
 
     always @(*) begin
         // S_SHOW_RESULT=6, S_AVG_DISPLAY=9
-        if (ctrl_state == 4'd6) begin
+        if (ctrl_state == 4'd6 && !rt_timed_out && !early_flag) begin
             use_bcd = 1'b1;
             // reaction time: bcd[19:0] -> upper 3 digits empty, lower 5 for value
             // bcd: bcd[19:16]=10k, bcd[15:12]=1k, bcd[11:8]=100, bcd[7:4]=10, bcd[3:0]=1
@@ -234,6 +244,11 @@ module reaction_test_top (
         .hex7         (HEX7),
         .dp_out       ()              // decimal points not used
     );
+
+    reaction_screen panel(.clk(CLOCK_50),.rst_n(rst_n),.x(scan_x),.y(scan_y),
+      .state(ctrl_state),.trial(trial_idx),.digit(seg7_data[3:0]),
+      .lit(led_stimulus),.invalid(rt_timed_out || early_flag),
+      .elapsed(current_rxn_ms),.result(bcd_reaction[15:0]),.avg(bcd_average[15:0]),.rgb(video));
 
     // --- LCD message generator ---
     lcd_msg_gen u_lcd_msg_gen (

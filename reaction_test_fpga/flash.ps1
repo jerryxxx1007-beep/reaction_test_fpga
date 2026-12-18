@@ -7,8 +7,8 @@ $ErrorActionPreference='Stop'
 $paths=@{
     m1='output_files/pker.sof'                        # task 1 only
     m2='proj_stroop/output_files/pker_stroop.sof'     # task 2 only
-    m3='proj_dual/output_files/pker_dual.sof'         # task 3 only
-    m4='proj_adaptive/output_files/pker_adaptive.sof' # task 4 only
+    m3='proj_tasks/output_files/pker_tasks.sof'
+    m4='proj_tasks/output_files/pker_tasks.sof'
     all='proj_tasks/output_files/pker_tasks.sof'      # ALL FOUR tasks, switchable
 }
 $sof=Join-Path $PSScriptRoot $paths[$Module]
@@ -20,3 +20,6 @@ if (!$pgm -and $env:QUARTUS_ROOTDIR) {
 if (!$pgm -or !(Test-Path -LiteralPath $pgm -PathType Leaf)) { throw 'Add quartus_pgm.exe to PATH or set QUARTUS_ROOTDIR.' }
 & $pgm -c $Cable -m jtag -o "p;$sof"
 if ($LASTEXITCODE -ne 0) { throw "Programming failed ($LASTEXITCODE)" }
+
+if ($Module -eq 'm3') { Write-Host 'Set SW17 SW16 = 1 0. SW15 selects memory or tracking.' }
+if ($Module -eq 'm4') { Write-Host 'Set SW17 SW16 = 1 1. SW15 selects aiming or reaction.' }

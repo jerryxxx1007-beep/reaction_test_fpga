@@ -27,3 +27,9 @@ simulation/qsim/
 *.cdf
 *.srf
 *.qmsg
+
+arcade_work/
+transcript
+*.wlf
+*.vcd
+proj_tasks_st_v2/

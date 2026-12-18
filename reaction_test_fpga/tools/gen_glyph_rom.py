@@ -551,7 +551,7 @@ def emit_glyph_block(idx, bitmap, indent="            "):
         for c in row:
             v = (v << 1) | (1 if c else 0)
         words.append(v)
-    lines = ["%s6'd%d: begin" % (indent, idx), "%s    case (row)" % indent]
+    lines = ["%s7'd%d: begin" % (indent, idx), "%s    case (row)" % indent]
     for r in range(n):
         lines.append("%s        5'd%2d: bits = 32'h%08X;" % (indent, r, words[r]))
     lines.append("%s        default: bits = 32'h00000000;" % indent)
@@ -578,7 +578,7 @@ def write_main_rom(font):
     out.append("//=============================================================================")
     out.append("")
     out.append("module cjk_glyph (")
-    out.append("    input  wire [5:0]  c,      // glyph index")
+    out.append("    input  wire [6:0]  c,      // glyph index")
     out.append("    input  wire [4:0]  row,    // 0..31")
     out.append("    output reg  [31:0] bits    // MSB = leftmost pixel")
     out.append(");")
